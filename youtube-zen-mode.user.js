@@ -23,34 +23,16 @@
 // @noframes
 // ==/UserScript==
 
-/*
- * MIT License
- *
- * Architecture Overview:
- * - Injects an attribute-driven stylesheet at `document-start` to avoid FOUC.
- * - Toggles individual modules via `data-yt-zen*` attributes on `<html>`,
- *   avoiding permanent MutationObservers on YouTube's dynamic Polymer DOM.
- * - Uses native DOM APIs (`createElement`, `textContent`) exclusively so every
- *   UI element remains compliant with YouTube's Trusted Types CSP.
- * - Preserves comments, Subscriptions, channel pages, playlists, live chat,
- *   and expanded engagement panels (Transcripts, Chapters).
- */
-
 (() => {
   'use strict';
 
-  // Guard embed and live_chat paths explicitly instead of comparing
-  // `window.top !== window.self`, which can misreport inside sandboxed proxies.
+  // Skip embeds/chat via pathname (avoids sandbox proxy window.top mismatches)
   if (
     window.location.pathname.startsWith('/embed/') ||
     window.location.pathname.startsWith('/live_chat')
   ) {
     return;
   }
-
-  // =========================================================================
-  // Constants & Configuration Schema
-  // =========================================================================
 
   const VERSION = '1.1.0';
   const STORAGE_KEY = 'yt_zen_mode_config_v1';
@@ -59,19 +41,6 @@
   const AUTOPLAY_MAX_ATTEMPTS = 12;
   const EARLY_DOM_MAX_RETRIES = 20;
 
-  /**
-   * @typedef {{
-   *   enabled: boolean,
-   *   hideHome: boolean,
-   *   hideShorts: boolean,
-   *   hideSidebar: boolean,
-   *   hideEndscreen: boolean,
-   *   hideClutter: boolean,
-   *   grayscaleThumbs: boolean
-   * }} ZenConfig
-   */
-
-  /** @type {Readonly<ZenConfig>} */
   const DEFAULT_CONFIG = Object.freeze({
     enabled: true,
     hideHome: true,
@@ -82,7 +51,6 @@
     grayscaleThumbs: false,
   });
 
-  /** @type {ReadonlyArray<readonly [keyof ZenConfig, string]>} */
   const MODULE_DEFINITIONS = Object.freeze([
     ['hideHome', 'Hide Home Feed'],
     ['hideShorts', 'Block Shorts & Redirect'],
@@ -92,19 +60,7 @@
     ['grayscaleThumbs', 'Grayscale Thumbnails'],
   ]);
 
-  // =========================================================================
-  // Persistence (Strict Schema Sanitization)
-  // =========================================================================
-
-  /**
-   * Whitelists known configuration keys and coerces values to strict booleans,
-   * stripping obsolete or malformed fields from older versions.
-   *
-   * @param {unknown} raw
-   * @returns {ZenConfig}
-   */
   function sanitizeConfig(raw) {
-    /** @type {ZenConfig} */
     const clean = { ...DEFAULT_CONFIG };
     if (!raw || typeof raw !== 'object') return clean;
 
@@ -116,7 +72,6 @@
     return clean;
   }
 
-  /** @returns {ZenConfig} */
   function loadConfig() {
     try {
       const raw =
@@ -131,7 +86,6 @@
     }
   }
 
-  /** @param {ZenConfig} cfg */
   function saveConfig(cfg) {
     try {
       const serialized = JSON.stringify(sanitizeConfig(cfg));
@@ -140,24 +94,13 @@
       } else {
         window.localStorage.setItem(STORAGE_KEY, serialized);
       }
-    } catch {
-      // Ignore storage quota or restricted-context errors
-    }
+    } catch {}
   }
 
   const config = loadConfig();
 
-  // =========================================================================
-  // Stylesheet
-  // =========================================================================
-
   const ZEN_CSS = `
-/* ==========================================================================
-   YouTube Zen Mode Stylesheet
-   Controlled via data-yt-zen* attributes on <html>
-   ========================================================================== */
-
-/* 1. Home Feed (strictly scoped to "/" so Subscriptions & Channels remain intact) */
+/* Home */
 html[data-yt-zen="on"][data-yt-zen-home="1"][data-yt-zen-page="home"] ytd-browse,
 html[data-yt-zen="on"][data-yt-zen-home="1"] ytd-browse[page-subtype="home"] ytd-rich-grid-renderer,
 html[data-yt-zen="on"][data-yt-zen-home="1"] ytd-browse[page-subtype="home"] ytd-feed-filter-chip-bar-renderer,
@@ -167,7 +110,7 @@ html[data-yt-zen="on"][data-yt-zen-home="1"] ytd-browse[page-subtype="home"] ytd
   display: none !important;
 }
 
-/* 2. YouTube Shorts (shelves, feed items, search hits, navigation links, channel tabs) */
+/* Shorts */
 html[data-yt-zen="on"][data-yt-zen-shorts="1"] ytd-reel-shelf-renderer,
 html[data-yt-zen="on"][data-yt-zen-shorts="1"] ytd-rich-shelf-renderer[is-shorts],
 html[data-yt-zen="on"][data-yt-zen-shorts="1"] ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
@@ -193,7 +136,7 @@ html[data-yt-zen="on"][data-yt-zen-shorts="1"] ytd-shorts {
   display: none !important;
 }
 
-/* 3. Watch Page Sidebar Recommendations (preserves active Playlist, Live Chat, Transcripts/Chapters) */
+/* Watch sidebar (keeps Playlist, Live Chat, Transcript/Chapters) */
 html[data-yt-zen="on"][data-yt-zen-sidebar="1"] ytd-watch-flexy #related,
 html[data-yt-zen="on"][data-yt-zen-sidebar="1"] ytd-watch-next-secondary-results-renderer,
 html[data-yt-zen="on"][data-yt-zen-sidebar="1"] ytd-watch-flexy #secondary #merch-shelf {
@@ -226,7 +169,7 @@ html[data-yt-zen="on"][data-yt-zen-sidebar="1"] ytd-watch-flexy:not([fullscreen]
   padding-right: var(--ytd-watch-flexy-panel-margin, 24px) !important;
 }
 
-/* 4. End Screens, Pause Overlays, Fullscreen Recommendation Grid, Cards & Autoplay Countdown */
+/* End screens & overlays */
 html[data-yt-zen="on"][data-yt-zen-endscreen="1"] .ytp-endscreen-content,
 html[data-yt-zen="on"][data-yt-zen-endscreen="1"] .html5-endscreen,
 html[data-yt-zen="on"][data-yt-zen-endscreen="1"] .ytp-ce-element,
@@ -241,7 +184,7 @@ html[data-yt-zen="on"][data-yt-zen-endscreen="1"] .ytp-autonav-endscreen-countdo
   display: none !important;
 }
 
-/* 5. Header Notifications, Explore / More from YouTube, Promos & Search Algorithmic Shelves */
+/* Clutter */
 html[data-yt-zen="on"][data-yt-zen-clutter="1"] ytd-notification-topbar-button-renderer,
 html[data-yt-zen="on"][data-yt-zen-clutter="1"] ytd-mealbar-promo-renderer,
 html[data-yt-zen="on"][data-yt-zen-clutter="1"] ytd-banner-promo-renderer,
@@ -261,7 +204,7 @@ html[data-yt-zen="on"][data-yt-zen-clutter="1"] ytd-guide-entry-renderer:has(a[h
   display: none !important;
 }
 
-/* 6. Optional Grayscale Thumbnails */
+/* Grayscale thumbnails */
 html[data-yt-zen="on"][data-yt-zen-grayscale="1"] ytd-thumbnail img,
 html[data-yt-zen="on"][data-yt-zen-grayscale="1"] yt-thumbnail-view-model img {
   filter: grayscale(100%) contrast(0.92) !important;
@@ -273,9 +216,7 @@ html[data-yt-zen="on"][data-yt-zen-grayscale="1"] yt-thumbnail-view-model:hover 
   filter: grayscale(35%) !important;
 }
 
-/* ==========================================================================
-   Zen Home Launcher (visible only on "/" when Home Feed is hidden)
-   ========================================================================== */
+/* Home overlay */
 #yt-zen-home-overlay {
   display: none;
   position: fixed;
@@ -389,9 +330,7 @@ html[data-yt-zen="on"][data-yt-zen-home="1"][data-yt-zen-page="home"] #yt-zen-ho
   color: var(--yt-spec-text-secondary, #aaaaaa);
 }
 
-/* ==========================================================================
-   Floating Zen Control Pill & Settings Popover
-   ========================================================================== */
+/* Control widget */
 #yt-zen-control-root {
   position: fixed;
   right: 16px;
@@ -511,13 +450,8 @@ html[data-yt-zen="on"] .yt-zen-dot {
 }
 `;
 
-  // =========================================================================
-  // Style & Attribute Synchronization
-  // =========================================================================
-
   let styleInjectedViaGM = false;
 
-  /** @returns {boolean} */
   function ensureStyles() {
     if (document.getElementById(STYLE_ELEMENT_ID) || styleInjectedViaGM) return true;
     const target = document.head || document.documentElement;
@@ -528,26 +462,18 @@ html[data-yt-zen="on"] .yt-zen-dot {
         style.textContent = ZEN_CSS;
         target.appendChild(style);
         return true;
-      } catch {
-        // Fall through to GM_addStyle
-      }
+      } catch {}
     }
     if (typeof GM_addStyle === 'function') {
       try {
         GM_addStyle(ZEN_CSS);
         styleInjectedViaGM = true;
         return true;
-      } catch {
-        // Defer injection until DOMContentLoaded when head/documentElement exists
-      }
+      } catch {}
     }
     return false;
   }
 
-  /**
-   * @param {string} pathname
-   * @returns {'home' | 'watch' | 'shorts' | 'other'}
-   */
   function classifyPage(pathname) {
     if (pathname === '/' || pathname === '') return 'home';
     if (pathname === '/watch') return 'watch';
@@ -555,7 +481,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     return 'other';
   }
 
-  /** @param {string} [pathname] */
   function applyAttributes(pathname = window.location.pathname) {
     const root = document.documentElement;
     if (!root) return;
@@ -577,17 +502,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     }
   }
 
-  // =========================================================================
-  // Route Classification & Shorts Redirect
-  // =========================================================================
-
-  /**
-   * Extracts the target URL from a YouTube SPA navigation event when accessible,
-   * falling back safely to `window.location` under cross-compartment wrappers.
-   *
-   * @param {Event | undefined} event
-   * @returns {URL | Location}
-   */
   function resolveEventUrl(event) {
     try {
       const detail = event && event.detail;
@@ -601,16 +515,10 @@ html[data-yt-zen="on"] .yt-zen-dot {
       if (typeof rawUrl === 'string' && rawUrl.length > 0) {
         return new URL(rawUrl, window.location.origin);
       }
-    } catch {
-      // Ignore cross-compartment access errors on CustomEvent.detail
-    }
+    } catch {}
     return window.location;
   }
 
-  /**
-   * @param {URL | Location} loc
-   * @returns {string | null}
-   */
   function buildShortsRedirectUrl(loc) {
     const match = loc.pathname.match(/^\/shorts\/([A-Za-z0-9_-]+)/);
     if (match) {
@@ -624,10 +532,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     return null;
   }
 
-  /**
-   * @param {URL | Location} [loc]
-   * @returns {boolean}
-   */
   function maybeRedirectShorts(loc = window.location) {
     if (!config.enabled || !config.hideShorts) return false;
     const target = buildShortsRedirectUrl(loc);
@@ -636,11 +540,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     return true;
   }
 
-  // =========================================================================
-  // Autoplay Control (Bounded Polling, Zero Persistent Observer Cost)
-  // =========================================================================
-
-  /** @type {number | null} */
   let autoplayTimerId = null;
 
   function stopAutoplayCheck() {
@@ -650,7 +549,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     }
   }
 
-  /** @returns {boolean} */
   function disableAutoplayOnce() {
     if (!config.enabled || !config.hideEndscreen) return true;
     const candidates = document.querySelectorAll(
@@ -686,11 +584,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     }, AUTOPLAY_POLL_INTERVAL_MS);
   }
 
-  // =========================================================================
-  // Tampermonkey Menu Integration
-  // =========================================================================
-
-  /** @type {number[]} */
   const registeredMenuIds = [];
 
   function refreshMenuCommands() {
@@ -725,18 +618,7 @@ html[data-yt-zen="on"] .yt-zen-dot {
     }
   }
 
-  // =========================================================================
-  // Safe DOM Construction & UI Components (Trusted Types CSP Compliant)
-  // =========================================================================
-
-  /**
-   * Creates a DOM element using native APIs without raw HTML parsing sinks.
-   *
-   * @param {string} tag
-   * @param {Record<string, unknown>} [attrs]
-   * @param {Array<Node | string | null | undefined>} [children]
-   * @returns {HTMLElement}
-   */
+  // Build nodes without raw HTML sinks for Trusted Types CSP
   function createElement(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {
@@ -770,9 +652,7 @@ html[data-yt-zen="on"] .yt-zen-dot {
     }
   }
 
-  /** @type {Map<keyof ZenConfig, HTMLInputElement>} */
   const checkboxRefs = new Map();
-  /** @type {HTMLElement | null} */
   let pillLabelEl = null;
 
   function syncUiState() {
@@ -840,19 +720,11 @@ html[data-yt-zen="on"] .yt-zen-dot {
     document.body.appendChild(overlay);
   }
 
-  /**
-   * @param {keyof ZenConfig} key
-   * @param {string} labelText
-   * @param {boolean} [isMaster]
-   * @returns {HTMLElement}
-   */
   function createToggleRow(key, labelText, isMaster = false) {
-    const checkbox = /** @type {HTMLInputElement} */ (
-      createElement('input', {
-        type: 'checkbox',
-        'aria-label': labelText,
-      })
-    );
+    const checkbox = createElement('input', {
+      type: 'checkbox',
+      'aria-label': labelText,
+    });
     checkbox.checked = Boolean(config[key]);
     checkbox.addEventListener('change', () => {
       setConfigValue(key, checkbox.checked);
@@ -930,10 +802,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     });
   }
 
-  /**
-   * @param {keyof ZenConfig} key
-   * @param {boolean} value
-   */
   function setConfigValue(key, value) {
     config[key] = Boolean(value);
     saveConfig(config);
@@ -952,14 +820,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     }
   }
 
-  // =========================================================================
-  // Event Handlers & SPA Lifecycle
-  // =========================================================================
-
-  /**
-   * @param {EventTarget | null} target
-   * @returns {boolean}
-   */
   function isEditableTarget(target) {
     if (!target || typeof target !== 'object') return false;
     const tag = target.tagName;
@@ -971,7 +831,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     );
   }
 
-  /** @param {KeyboardEvent} e */
   function handleKeydown(e) {
     if (e.repeat || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph')) return;
@@ -981,9 +840,7 @@ html[data-yt-zen="on"] .yt-zen-dot {
       if (typeof e.composedPath === 'function') {
         activeTarget = e.composedPath()[0] || e.target;
       }
-    } catch {
-      // Fall back to e.target under cross-compartment wrappers
-    }
+    } catch {}
     if (isEditableTarget(activeTarget)) return;
 
     if (e.code === 'KeyZ' || (e.key && e.key.toLowerCase() === 'z')) {
@@ -992,14 +849,12 @@ html[data-yt-zen="on"] .yt-zen-dot {
     }
   }
 
-  /** @returns {boolean} */
   function ensureEarlyDomReady() {
     const stylesOk = ensureStyles();
     applyAttributes();
     return stylesOk && Boolean(document.documentElement);
   }
 
-  /** @param {Event} [event] */
   function handleRouteChange(event) {
     const loc = resolveEventUrl(event);
     ensureStyles();
@@ -1019,10 +874,6 @@ html[data-yt-zen="on"] .yt-zen-dot {
     syncUiState();
     scheduleAutoplayDisable();
   }
-
-  // =========================================================================
-  // Bootstrap (document-start)
-  // =========================================================================
 
   if (maybeRedirectShorts()) return;
 
@@ -1059,7 +910,5 @@ html[data-yt-zen="on"] .yt-zen-dot {
       enabled: config.enabled,
       page: classifyPage(window.location.pathname),
     });
-  } catch {
-    // Ignore restricted console contexts
-  }
+  } catch {}
 })();
