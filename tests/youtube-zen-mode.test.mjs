@@ -12,16 +12,23 @@ test('valid JS syntax via node --check', () => {
   execFileSync(process.execPath, ['--check', FILE], { stdio: 'pipe' });
 });
 
-test('header metadata matches repository and v1.1.0', () => {
+test('header metadata matches repository and v1.1.1', () => {
   assert.match(src, /\/\/ @name\s+YouTube Zen Mode\r?$/m);
   assert.match(src, /\/\/ @namespace\s+https:\/\/github\.com\/nauraafii\/youtube-zen-mode/);
-  assert.match(src, /\/\/ @version\s+1\.1\.0/);
+  assert.match(src, /\/\/ @version\s+1\.1\.1/);
   assert.match(src, /\/\/ @license\s+MIT/);
   assert.match(src, /\/\/ @downloadURL\s+https:\/\/raw\.githubusercontent\.com\/nauraafii\/youtube-zen-mode\/main\/youtube-zen-mode\.user\.js/);
   assert.match(src, /\/\/ @updateURL\s+https:\/\/raw\.githubusercontent\.com\/nauraafii\/youtube-zen-mode\/main\/youtube-zen-mode\.user\.js/);
   assert.match(src, /\/\/ @run-at\s+document-start/);
   assert.match(src, /\/\/ @noframes/);
   assert.match(src, /\/\/ @grant\s+window\.onurlchange/);
+});
+
+test('defines explicit light/dark theme tokens and hides yt-mealbar-promo-renderer', () => {
+  assert.match(src, /html\s*\{\s*--yt-zen-surface:\s*#ffffff;/);
+  assert.match(src, /html\[dark\]\s*\{\s*--yt-zen-surface:\s*#212121;/);
+  assert.match(src, /yt-mealbar-promo-renderer/);
+  assert.match(src, /padding-left:\s*var\(--ytd-watch-flexy-panel-margin,\s*24px\)\s*!important;/);
 });
 
 test('uses quiet console.debug and keyboard accessibility polish', () => {

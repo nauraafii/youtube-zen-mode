@@ -2,6 +2,14 @@
 
 Minimal, zero-dependency Tampermonkey userscript that removes algorithmic distractions on desktop YouTube without breaking comments, subscriptions, playlists, or transcripts.
 
+## Preview
+
+| View | Dark Mode | Light Mode |
+| --- | :---: | :---: |
+| **Home Launcher** | ![Home Launcher (Dark)](docs/screenshots/zen-home-dark.png) | ![Home Launcher (Light)](docs/screenshots/zen-home-light.png) |
+| **Settings Menu** | <img src="docs/screenshots/zen-settings-dark.png" alt="Settings Menu (Dark)" width="260" /> | <img src="docs/screenshots/zen-settings-light.png" alt="Settings Menu (Light)" width="260" /> |
+| **Watch Page** | ![Watch Page (Dark)](docs/screenshots/zen-watch-dark.png) | ![Watch Page (Light)](docs/screenshots/zen-watch-light.png) |
+
 ## Install
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) (on Brave/Chrome MV3, enable **Developer mode** and **Allow User Scripts** in extension details).

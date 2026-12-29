@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Zen Mode
 // @namespace    https://github.com/nauraafii/youtube-zen-mode
-// @version      1.1.0
+// @version      1.1.1
 // @description  Distraction-free YouTube desktop interface: suppresses Home feed, Shorts (with player redirect), watch sidebar recommendations, end screens, autoplay, and navigation/search clutter while preserving comments, subscriptions, playlists, and transcripts.
 // @author       nauraafii
 // @license      MIT
@@ -34,7 +34,7 @@
     return;
   }
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.1.1';
   const STORAGE_KEY = 'yt_zen_mode_config_v1';
   const STYLE_ELEMENT_ID = 'yt-zen-mode-style';
   const AUTOPLAY_POLL_INTERVAL_MS = 500;
@@ -100,6 +100,35 @@
   const config = loadConfig();
 
   const ZEN_CSS = `
+/* Theme tokens */
+html {
+  --yt-zen-surface: #ffffff;
+  --yt-zen-text: #0f0f0f;
+  --yt-zen-muted: #606060;
+  --yt-zen-border: rgba(0, 0, 0, 0.12);
+  --yt-zen-divider: rgba(0, 0, 0, 0.08);
+  --yt-zen-chip-bg: rgba(0, 0, 0, 0.05);
+  --yt-zen-chip-hover: rgba(0, 0, 0, 0.1);
+  --yt-zen-primary-bg: #0f0f0f;
+  --yt-zen-primary-text: #ffffff;
+  --yt-zen-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+  --yt-zen-pill-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+html[dark] {
+  --yt-zen-surface: #212121;
+  --yt-zen-text: #f1f1f1;
+  --yt-zen-muted: #aaaaaa;
+  --yt-zen-border: rgba(255, 255, 255, 0.14);
+  --yt-zen-divider: rgba(255, 255, 255, 0.08);
+  --yt-zen-chip-bg: rgba(255, 255, 255, 0.08);
+  --yt-zen-chip-hover: rgba(255, 255, 255, 0.18);
+  --yt-zen-primary-bg: #f1f1f1;
+  --yt-zen-primary-text: #0f0f0f;
+  --yt-zen-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  --yt-zen-pill-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
 /* Home */
 html[data-yt-zen="on"][data-yt-zen-home="1"][data-yt-zen-page="home"] ytd-browse,
 html[data-yt-zen="on"][data-yt-zen-home="1"] ytd-browse[page-subtype="home"] ytd-rich-grid-renderer,
@@ -166,7 +195,9 @@ html[data-yt-zen="on"][data-yt-zen-sidebar="1"] ytd-watch-flexy:not([fullscreen]
 )) #primary {
   margin-left: auto !important;
   margin-right: auto !important;
+  padding-left: var(--ytd-watch-flexy-panel-margin, 24px) !important;
   padding-right: var(--ytd-watch-flexy-panel-margin, 24px) !important;
+  box-sizing: border-box !important;
 }
 
 /* End screens & overlays */
@@ -187,6 +218,9 @@ html[data-yt-zen="on"][data-yt-zen-endscreen="1"] .ytp-autonav-endscreen-countdo
 /* Clutter */
 html[data-yt-zen="on"][data-yt-zen-clutter="1"] ytd-notification-topbar-button-renderer,
 html[data-yt-zen="on"][data-yt-zen-clutter="1"] ytd-mealbar-promo-renderer,
+html[data-yt-zen="on"][data-yt-zen-clutter="1"] yt-mealbar-promo-renderer,
+html[data-yt-zen="on"][data-yt-zen-clutter="1"] tp-yt-paper-dialog:has(yt-mealbar-promo-renderer),
+html[data-yt-zen="on"][data-yt-zen-clutter="1"] tp-yt-paper-dialog:has(ytd-mealbar-promo-renderer),
 html[data-yt-zen="on"][data-yt-zen-clutter="1"] ytd-banner-promo-renderer,
 html[data-yt-zen="on"][data-yt-zen-clutter="1"] ytd-statement-banner-renderer,
 html[data-yt-zen="on"][data-yt-zen-clutter="1"] ytd-primetime-promo-renderer,
@@ -244,10 +278,10 @@ html[data-yt-zen="on"][data-yt-zen-home="1"][data-yt-zen-page="home"] #yt-zen-ho
   padding: 32px 28px;
   border-radius: 16px;
   text-align: center;
-  background: var(--yt-spec-raised-background, #212121);
-  color: var(--yt-spec-text-primary, #f1f1f1);
-  border: 1px solid var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.12));
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  background: var(--yt-zen-surface);
+  color: var(--yt-zen-text);
+  border: 1px solid var(--yt-zen-border);
+  box-shadow: var(--yt-zen-shadow);
 }
 
 .yt-zen-home-badge {
@@ -259,8 +293,8 @@ html[data-yt-zen="on"][data-yt-zen-home="1"][data-yt-zen-page="home"] #yt-zen-ho
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  background: var(--yt-spec-badge-chip-background, rgba(255, 255, 255, 0.1));
-  color: var(--yt-spec-text-secondary, #aaaaaa);
+  background: var(--yt-zen-chip-bg);
+  color: var(--yt-zen-muted);
 }
 
 .yt-zen-home-title {
@@ -268,14 +302,14 @@ html[data-yt-zen="on"][data-yt-zen-home="1"][data-yt-zen-page="home"] #yt-zen-ho
   font-size: 22px;
   font-weight: 600;
   line-height: 1.3;
-  color: var(--yt-spec-text-primary, #f1f1f1);
+  color: var(--yt-zen-text);
 }
 
 .yt-zen-home-desc {
   margin: 0 0 22px 0;
   font-size: 14px;
   line-height: 1.55;
-  color: var(--yt-spec-text-secondary, #aaaaaa);
+  color: var(--yt-zen-muted);
 }
 
 .yt-zen-home-actions {
@@ -296,14 +330,14 @@ html[data-yt-zen="on"][data-yt-zen-home="1"][data-yt-zen-page="home"] #yt-zen-ho
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
-  border: 1px solid var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.14));
-  background: var(--yt-spec-badge-chip-background, rgba(255, 255, 255, 0.08));
-  color: var(--yt-spec-text-primary, #f1f1f1);
+  border: 1px solid var(--yt-zen-border);
+  background: var(--yt-zen-chip-bg);
+  color: var(--yt-zen-text);
   transition: background 0.15s ease, opacity 0.15s ease;
 }
 
 .yt-zen-btn:hover {
-  background: var(--yt-spec-button-chip-background-hover, rgba(255, 255, 255, 0.18));
+  background: var(--yt-zen-chip-hover);
 }
 
 .yt-zen-btn:focus-visible,
@@ -314,20 +348,20 @@ html[data-yt-zen="on"][data-yt-zen-home="1"][data-yt-zen-page="home"] #yt-zen-ho
 }
 
 .yt-zen-btn-primary {
-  background: var(--yt-spec-text-primary, #f1f1f1);
-  color: var(--yt-spec-base-background, #0f0f0f);
+  background: var(--yt-zen-primary-bg);
+  color: var(--yt-zen-primary-text);
   border-color: transparent;
 }
 
 .yt-zen-btn-primary:hover {
   opacity: 0.9;
-  background: var(--yt-spec-text-primary, #f1f1f1);
+  background: var(--yt-zen-primary-bg);
 }
 
 .yt-zen-home-hint {
   margin: 0;
   font-size: 12px;
-  color: var(--yt-spec-text-secondary, #aaaaaa);
+  color: var(--yt-zen-muted);
 }
 
 /* Control widget */
@@ -350,14 +384,14 @@ body:has(ytd-watch-flexy[fullscreen]) #yt-zen-control-root {
   gap: 7px;
   padding: 7px 12px;
   border-radius: 999px;
-  border: 1px solid var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.16));
-  background: var(--yt-spec-raised-background, #212121);
-  color: var(--yt-spec-text-primary, #f1f1f1);
+  border: 1px solid var(--yt-zen-border);
+  background: var(--yt-zen-surface);
+  color: var(--yt-zen-text);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  opacity: 0.45;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  opacity: 0.55;
+  box-shadow: var(--yt-zen-pill-shadow);
   transition: opacity 0.18s ease;
 }
 
@@ -385,10 +419,10 @@ html[data-yt-zen="on"] .yt-zen-dot {
   width: 288px;
   padding: 14px;
   border-radius: 12px;
-  background: var(--yt-spec-raised-background, #212121);
-  color: var(--yt-spec-text-primary, #f1f1f1);
-  border: 1px solid var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.16));
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  background: var(--yt-zen-surface);
+  color: var(--yt-zen-text);
+  border: 1px solid var(--yt-zen-border);
+  box-shadow: var(--yt-zen-shadow);
   box-sizing: border-box;
 }
 
@@ -402,7 +436,7 @@ html[data-yt-zen="on"] .yt-zen-dot {
   justify-content: space-between;
   padding-bottom: 10px;
   margin-bottom: 10px;
-  border-bottom: 1px solid var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.12));
+  border-bottom: 1px solid var(--yt-zen-border);
   font-size: 13px;
   font-weight: 600;
 }
@@ -410,7 +444,7 @@ html[data-yt-zen="on"] .yt-zen-dot {
 .yt-zen-panel-version {
   font-size: 11px;
   font-weight: 400;
-  color: var(--yt-spec-text-secondary, #aaaaaa);
+  color: var(--yt-zen-muted);
 }
 
 .yt-zen-row {
@@ -420,7 +454,7 @@ html[data-yt-zen="on"] .yt-zen-dot {
   gap: 10px;
   padding: 6px 2px;
   font-size: 12.5px;
-  color: var(--yt-spec-text-primary, #f1f1f1);
+  color: var(--yt-zen-text);
   cursor: pointer;
   user-select: none;
 }
@@ -429,7 +463,7 @@ html[data-yt-zen="on"] .yt-zen-dot {
   font-weight: 600;
   padding-bottom: 8px;
   margin-bottom: 4px;
-  border-bottom: 1px solid var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--yt-zen-divider);
 }
 
 .yt-zen-row input[type="checkbox"] {
@@ -443,9 +477,9 @@ html[data-yt-zen="on"] .yt-zen-dot {
 .yt-zen-panel-footer {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.08));
+  border-top: 1px solid var(--yt-zen-divider);
   font-size: 11px;
-  color: var(--yt-spec-text-secondary, #aaaaaa);
+  color: var(--yt-zen-muted);
   text-align: center;
 }
 `;
